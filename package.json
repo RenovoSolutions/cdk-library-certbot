@@ -6,30 +6,32 @@
     "url": "https://github.com/RenovoSolutions/cdk-library-certbot.git"
   },
   "scripts": {
-    "build": "npx projen build",
-    "bump": "npx projen bump",
-    "clobber": "npx projen clobber",
-    "compat": "npx projen compat",
-    "compile": "npx projen compile",
-    "default": "npx projen default",
-    "docgen": "npx projen docgen",
-    "eject": "npx projen eject",
-    "eslint": "npx projen eslint",
-    "package": "npx projen package",
-    "package-all": "npx projen package-all",
-    "package:js": "npx projen package:js",
-    "package:python": "npx projen package:python",
-    "post-compile": "npx projen post-compile",
-    "post-upgrade": "npx projen post-upgrade",
-    "pre-compile": "npx projen pre-compile",
-    "release": "npx projen release",
-    "test": "npx projen test",
-    "test:watch": "npx projen test:watch",
-    "unbump": "npx projen unbump",
-    "upgrade": "npx projen upgrade",
-    "upgrade-projen": "npx projen upgrade-projen",
-    "watch": "npx projen watch",
-    "projen": "npx projen"
+    "build": "projen build",
+    "bump": "projen bump",
+    "bump:releasable-commits": "projen bump:releasable-commits",
+    "clobber": "projen clobber",
+    "compat": "projen compat",
+    "compile": "projen compile",
+    "default": "projen default",
+    "docgen": "projen docgen",
+    "eject": "projen eject",
+    "eslint": "projen eslint",
+    "package": "projen package",
+    "package-all": "projen package-all",
+    "package:js": "projen package:js",
+    "package:python": "projen package:python",
+    "post-compile": "projen post-compile",
+    "post-upgrade": "projen post-upgrade",
+    "pre-compile": "projen pre-compile",
+    "release": "projen release",
+    "test": "projen test",
+    "test:lambda": "projen test:lambda",
+    "test:watch": "projen test:watch",
+    "unbump": "projen unbump",
+    "upgrade": "projen upgrade",
+    "upgrade-projen": "projen upgrade-projen",
+    "watch": "projen watch",
+    "projen": "projen"
   },
   "author": {
     "name": "Renovo Solutions",
@@ -37,40 +39,41 @@
     "organization": false
   },
   "devDependencies": {
-    "@stylistic/eslint-plugin": "^2",
-    "@types/jest": "^30.0.0",
-    "@types/node": "^24",
-    "@typescript-eslint/eslint-plugin": "^8",
-    "@typescript-eslint/parser": "^8",
-    "aws-cdk-lib": "2.233.0",
-    "commit-and-tag-version": "^12",
-    "constructs": "10.0.5",
-    "eslint": "^9",
-    "eslint-import-resolver-typescript": "^4.4.4",
-    "eslint-plugin-import": "^2.32.0",
-    "jest": "^30.2.0",
-    "jest-junit": "^16",
-    "jsii": "^5.8.0",
-    "jsii-diff": "^1.122.0",
-    "jsii-docgen": "^10.5.0",
-    "jsii-pacmak": "^1.122.0",
-    "jsii-rosetta": "^5.8.0",
-    "projen": "^0.98.30",
-    "ts-jest": "^29.4.6",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.9.3"
+    "@stylistic/eslint-plugin": "2.13.0",
+    "@types/jest": "30.0.0",
+    "@types/node": "24.10.4",
+    "@typescript-eslint/eslint-plugin": "8.76.0",
+    "@typescript-eslint/parser": "8.76.0",
+    "aws-cdk-lib": "2.267.0",
+    "commit-and-tag-version": "13.6.0",
+    "constructs": "10.6.0",
+    "eslint": "9.39.5",
+    "eslint-import-resolver-typescript": "4.4.4",
+    "eslint-plugin-import": "2.32.0",
+    "jest": "30.2.0",
+    "jest-junit": "17.0.0",
+    "jsii": "6.0.27",
+    "jsii-diff": "1.143.0",
+    "jsii-docgen": "10.13.8",
+    "jsii-pacmak": "1.122.0",
+    "jsii-rosetta": "6.0.27",
+    "projen": "0.104.4",
+    "ts-jest": "29.4.15",
+    "ts-node": "10.9.2",
+    "typescript": "6.0.3"
   },
   "peerDependencies": {
-    "aws-cdk-lib": "^2.233.0",
-    "constructs": "^10.0.5"
+    "aws-cdk-lib": "^2.267.0",
+    "constructs": "^10.6.0"
   },
   "dependencies": {
-    "@jest/globals": "^30.2.0",
-    "@renovosolutions/cdk-library-one-time-event": "^2.1.126"
+    "@jest/globals": "30.2.0",
+    "@renovosolutions/cdk-library-one-time-event": "2.1.126"
   },
   "bundledDependencies": [
     "@jest/globals"
   ],
+  "pnpm": {},
   "keywords": [
     "aws-cdk",
     "aws-cdk-construct",
@@ -81,12 +84,21 @@
   ],
   "main": "lib/index.js",
   "license": "Apache-2.0",
+  "stability": "stable",
   "publishConfig": {
     "access": "public"
   },
   "version": "0.0.0",
   "jest": {
     "coverageProvider": "v8",
+    "coverageThreshold": {
+      "global": {
+        "branches": 100,
+        "statements": 100,
+        "functions": 100,
+        "lines": 100
+      }
+    },
     "fakeTimers": {
       "enableGlobally": true
     },
@@ -128,13 +140,12 @@
       "^.+\\.[t]sx?$": [
         "ts-jest",
         {
-          "tsconfig": "tsconfig.dev.json"
+          "tsconfig": "test/tsconfig.json"
         }
       ]
     }
   },
   "types": "lib/index.d.ts",
-  "stability": "stable",
   "jsii": {
     "outdir": "dist",
     "targets": {
@@ -143,10 +154,8 @@
         "module": "renovosolutions_certbot"
       }
     },
-    "tsc": {
-      "outDir": "lib",
-      "rootDir": "src"
-    }
+    "tsconfig": "tsconfig.json",
+    "validateTsconfig": "strict"
   },
-  "//": "~~ Generated by projen. To modify, edit .projenrc.ts and run \"npx projen\"."
+  "//": "~~ Generated by projen. To modify, edit .projenrc.ts and run \"pnpm exec projen\"."
 }

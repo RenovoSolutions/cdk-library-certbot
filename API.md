@@ -4,6 +4,8 @@
 
 ### Certbot <a name="Certbot" id="@renovosolutions/cdk-library-certbot.Certbot"></a>
 
+- *Implements:* constructs.IConstruct, constructs.IDependable
+
 #### Initializers <a name="Initializers" id="@renovosolutions/cdk-library-certbot.Certbot.Initializer"></a>
 
 ```typescript
@@ -43,6 +45,7 @@ new Certbot(scope: Construct, id: string, props: CertbotProps)
 | **Name** | **Description** |
 | --- | --- |
 | <code><a href="#@renovosolutions/cdk-library-certbot.Certbot.toString">toString</a></code> | Returns a string representation of this construct. |
+| <code><a href="#@renovosolutions/cdk-library-certbot.Certbot.with">with</a></code> | Applies one or more mixins to this construct. |
 
 ---
 
@@ -53,6 +56,27 @@ public toString(): string
 ```
 
 Returns a string representation of this construct.
+
+##### `with` <a name="with" id="@renovosolutions/cdk-library-certbot.Certbot.with"></a>
+
+```typescript
+public with(mixins: ...IMixin[]): IConstruct
+```
+
+Applies one or more mixins to this construct.
+
+Mixins are applied in order. The list of constructs is captured at the
+start of the call, so constructs added by a mixin will not be visited.
+Use multiple `with()` calls if subsequent mixins should apply to added
+constructs.
+
+###### `mixins`<sup>Required</sup> <a name="mixins" id="@renovosolutions/cdk-library-certbot.Certbot.with.parameter.mixins"></a>
+
+- *Type:* ...constructs.IMixin[]
+
+The mixins to apply.
+
+---
 
 #### Static Functions <a name="Static Functions" id="Static Functions"></a>
 

@@ -1,6 +1,6 @@
-import * as path from 'path';
+import { join } from 'path';
 
-import * as oneTimeEvents from '@renovosolutions/cdk-library-one-time-event';
+import { OnDeploy } from '@renovosolutions/cdk-library-one-time-event';
 import {
   aws_ec2 as ec2,
   aws_efs as efs,
@@ -12,6 +12,7 @@ import {
   aws_route53 as r53,
   aws_sns as sns,
   aws_sns_subscriptions as subscriptions,
+  DockerImage,
   Duration,
   RemovalPolicy,
   Stack,
@@ -252,18 +253,19 @@ export class Certbot extends Construct {
       hostedZones,
     });
 
-    const functionDir = path.join(__dirname, '../function/src');
+    const functionDir = join(__dirname, '../function');
 
-    // Determine the platform for pip based on the Lambda architecture
+    // Select binary wheels compatible with the Lambda architecture
     const architecture = props.architecture || lambda.Architecture.X86_64;
-    const pipPlatform = architecture === lambda.Architecture.ARM_64
-      ? 'manylinux2014_aarch64'
-      : 'manylinux2014_x86_64';
+    const pythonPlatform = architecture === lambda.Architecture.ARM_64
+      ? 'aarch64-manylinux2014'
+      : 'x86_64-manylinux2014';
 
     const bundlingCmds = [
       'mkdir -p /asset-output',
-      `pip install -r /asset-input/requirements.txt -t /asset-output --platform ${pipPlatform} --implementation cp --python-version 3.13 --only-binary=:all: --upgrade`,
-      'cp index.py /asset-output/index.py',
+      'uv --no-cache export --locked --no-default-groups --no-emit-project --output-file /tmp/requirements.txt',
+      `uv --no-cache pip install --link-mode copy --require-hashes --no-deps --requirements /tmp/requirements.txt --target /asset-output --python-platform ${pythonPlatform} --python-version 3.13 --only-binary :all:`,
+      'cp src/index.py /asset-output/index.py',
     ];
 
     // Create the Lambda function
@@ -272,8 +274,9 @@ export class Certbot extends Construct {
       role,
       architecture,
       code: lambda.Code.fromAsset(functionDir, {
+        exclude: ['.venv', 'tests', '**/__pycache__', '.pytest_cache'],
         bundling: {
-          image: lambda.Runtime.PYTHON_3_13.bundlingImage,
+          image: DockerImage.fromRegistry('ghcr.io/astral-sh/uv:0.10.7-python3.13-trixie-slim@sha256:645c625876d01c77393338e2bccf4342ee2447680b3069f37004231fb97e2a62'),
           command: [
             'bash', '-c', bundlingCmds.join(' && '),
           ],
@@ -379,7 +382,7 @@ export class Certbot extends Construct {
 
     if (runOnDeploy) {
       new events.Rule(this, 'triggerImmediate', {
-        schedule: new oneTimeEvents.OnDeploy(this, 'schedule', {
+        schedule: new OnDeploy(this, 'schedule', {
           offsetMinutes: props.runOnDeployWaitMinutes || 10,
         }).schedule,
         targets: [new targets.LambdaFunction(this.handler)],

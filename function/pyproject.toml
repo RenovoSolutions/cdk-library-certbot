@@ -1,0 +1,20 @@
+[project]
+name = "certbot-renewal-lambda"
+version = "0.0.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "boto3>=1.42.17",
+    "certbot>=5.2.2",
+    "certbot-dns-route53>=5.2.2",
+    "cryptography>=46.0.3",
+]
+
+[dependency-groups]
+test = ["pytest>=9.0.2", "moto>=5.1.18"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
