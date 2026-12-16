@@ -3,14 +3,14 @@ name = "certbot-renewal-lambda"
 version = "0.0.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "boto3>=1.42.17",
-    "certbot>=5.2.2",
-    "certbot-dns-route53>=5.2.2",
-    "cryptography>=46.0.3",
+    "boto3==1.45.1",
+    "certbot==5.12.0",
+    "certbot-dns-route53==5.12.0",
+    "cryptography==51.0.1",
 ]
 
 [dependency-groups]
-test = ["pytest>=9.0.2", "moto>=5.1.18"]
+test = ["pytest==9.2.0", "moto==5.2.7"]
 
 [tool.uv]
 package = false

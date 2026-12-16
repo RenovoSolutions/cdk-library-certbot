@@ -99,16 +99,16 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "boto3", specifier = ">=1.42.17" },
-    { name = "certbot", specifier = ">=5.2.2" },
-    { name = "certbot-dns-route53", specifier = ">=5.2.2" },
-    { name = "cryptography", specifier = ">=46.0.3" },
+    { name = "boto3", specifier = "==1.45.1" },
+    { name = "certbot", specifier = "==5.12.0" },
+    { name = "certbot-dns-route53", specifier = "==5.12.0" },
+    { name = "cryptography", specifier = "==51.0.1" },
 ]
 
 [package.metadata.requires-dev]
 test = [
-    { name = "moto", specifier = ">=5.1.18" },
-    { name = "pytest", specifier = ">=9.0.2" },
+    { name = "moto", specifier = "==5.2.7" },
+    { name = "pytest", specifier = "==9.2.0" },
 ]
 
 [[package]]
