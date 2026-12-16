@@ -173,13 +173,13 @@ export interface CertbotProps {
   /**
    * The path to store the certificates in AWS Secrets Manager
    *
-   * @default `/certbot/certificates/${letsencryptDomains.split(',')[0]}/`
+   * @default `/certbot/certificates/<first non-empty domain>/` with a leading `*.` replaced by `_wildcard.`
    */
   readonly secretsManagerPath?: string;
   /**
    * The path to store the certificates in AWS Systems Manager Parameter Store
    *
-   * @default `/certbot/certificates/${letsencryptDomains.split(',')[0]}/`
+   * @default `/certbot/certificates/<first non-empty domain>/` with a leading `*.` replaced by `_wildcard.`
    */
   readonly ssmSecurePath?: string;
   /**
@@ -330,28 +330,30 @@ export class Certbot extends Construct {
       this.handler.addEnvironment('CERTIFICATE_STORAGE', 's3');
     }
 
+    const primary = props.letsencryptDomains.split(',').map((name) => name.trim()).find((name) => name !== '') ?? '';
+    const defaultPath = `/certbot/certificates/${primary.replace(/^\*\./, '_wildcard.')}/`;
     if (props.certificateStorage == CertificateStorageType.SECRETS_MANAGER) {
       this.handler.addEnvironment('CERTIFICATE_STORAGE', 'secretsmanager');
-      this.handler.addEnvironment('CERTIFICATE_SECRET_PATH', props.secretsManagerPath || `/certbot/certificates/${props.letsencryptDomains.split(',')[0]}/`);
+      this.handler.addEnvironment('CERTIFICATE_SECRET_PATH', props.secretsManagerPath || defaultPath);
       if (props.kmsKeyAlias) {
         this.handler.addEnvironment('CUSTOM_KMS_KEY_ID', props.kmsKeyAlias);
       }
       configureSecretsManagerStorage(this, {
         role,
-        secretsManagerPath: props.secretsManagerPath || `/certbot/certificates/${props.letsencryptDomains.split(',')[0]}/`,
+        secretsManagerPath: props.secretsManagerPath || defaultPath,
         kmsKeyAlias: props.kmsKeyAlias,
       });
     };
 
     if (props.certificateStorage == CertificateStorageType.SSM_SECURE) {
       this.handler.addEnvironment('CERTIFICATE_STORAGE', 'ssm_secure');
-      this.handler.addEnvironment('CERTIFICATE_PARAMETER_PATH', props.ssmSecurePath || `/certbot/certificates/${props.letsencryptDomains.split(',')[0]}/`);
+      this.handler.addEnvironment('CERTIFICATE_PARAMETER_PATH', props.ssmSecurePath || defaultPath);
       if (props.kmsKeyAlias) {
         this.handler.addEnvironment('CUSTOM_KMS_KEY_ID', props.kmsKeyAlias);
       }
       configureSSMStorage(this, {
         role,
-        parameterStorePath: props.ssmSecurePath || `/certbot/certificates/${props.letsencryptDomains.split(',')[0]}/`,
+        parameterStorePath: props.ssmSecurePath || defaultPath,
         kmsKeyAlias: props.kmsKeyAlias,
       });
     }

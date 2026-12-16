@@ -7,6 +7,7 @@ import {
   App,
   Stack,
   aws_route53 as route53,
+  aws_lambda as lambda,
 } from 'aws-cdk-lib';
 import {
   Template,
@@ -702,3 +703,72 @@ test('not providing vpc when efs is used should throw an error', () => {
   }).toThrow('Cannot configure \'filesystem\' without configuring a VPC.');
 });
 
+const wildcardProps = {
+  letsencryptDomains: '*.example.com,example.com',
+  letsencryptEmail: 'admin@example.com',
+};
+
+test('bundles for ARM and passes renewal settings to the handler', () => {
+  const stack = new Stack();
+  const asset = jest.spyOn(lambda.Code, 'fromAsset');
+  new Certbot(stack, 'Certbot', {
+    ...wildcardProps,
+    hostedZones: [new route53.HostedZone(stack, 'Zone', { zoneName: 'example.com' })],
+    reIssueDays: 14,
+    architecture: lambda.Architecture.ARM_64,
+    preferredChain: 'ISRG Root X1',
+  });
+  expect(asset).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    bundling: expect.objectContaining({
+      command: ['bash', '-c', expect.stringMatching(/export --locked .*--python-platform aarch64-manylinux2014/)],
+    }),
+  }));
+  asset.mockRestore();
+  const template = Template.fromStack(stack);
+  template.hasResourceProperties('AWS::Lambda::Function', {
+    Architectures: ['arm64'],
+    Environment: {
+      Variables: {
+        REISSUE_DAYS: '14',
+        PREFERRED_CHAIN: 'ISRG Root X1',
+      },
+    },
+  });
+});
+
+test.each([
+  [CertificateStorageType.SECRETS_MANAGER, 'CERTIFICATE_SECRET_PATH'],
+  [CertificateStorageType.SSM_SECURE, 'CERTIFICATE_PARAMETER_PATH'],
+] as const)('wildcard primary is safe for %s', (certificateStorage, variable) => {
+  const stack = new Stack();
+  new Certbot(stack, 'Certbot', {
+    ...wildcardProps,
+    hostedZones: [new route53.HostedZone(stack, 'Zone', { zoneName: 'example.com' })],
+    certificateStorage,
+  });
+  const template = Template.fromStack(stack);
+  template.hasResourceProperties('AWS::Lambda::Function', {
+    Environment: {
+      Variables: {
+        [variable]: '/certbot/certificates/_wildcard.example.com/',
+      },
+    },
+  });
+});
+
+test.each([
+  ['Example.com,*.example.com', '/certbot/certificates/Example.com/'],
+  [' , Example.com,*.example.com', '/certbot/certificates/Example.com/'],
+  [' , ', '/certbot/certificates//'],
+])('default path uses the first non-empty domain of %p', (letsencryptDomains, path) => {
+  const stack = new Stack();
+  new Certbot(stack, 'Certbot', {
+    letsencryptDomains,
+    letsencryptEmail: 'admin@example.com',
+    hostedZones: [new route53.HostedZone(stack, 'Zone', { zoneName: 'example.com' })],
+    certificateStorage: CertificateStorageType.SSM_SECURE,
+  });
+  Template.fromStack(stack).hasResourceProperties('AWS::Lambda::Function', {
+    Environment: { Variables: { CERTIFICATE_PARAMETER_PATH: path } },
+  });
+});

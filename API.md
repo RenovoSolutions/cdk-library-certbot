@@ -511,7 +511,7 @@ public readonly secretsManagerPath: string;
 ```
 
 - *Type:* string
-- *Default:* `/certbot/certificates/${letsencryptDomains.split(',')[0]}/`
+- *Default:* `/certbot/certificates/<first non-empty domain>/` with a leading `*.` replaced by `_wildcard.`
 
 The path to store the certificates in AWS Secrets Manager.
 
@@ -538,7 +538,7 @@ public readonly ssmSecurePath: string;
 ```
 
 - *Type:* string
-- *Default:* `/certbot/certificates/${letsencryptDomains.split(',')[0]}/`
+- *Default:* `/certbot/certificates/<first non-empty domain>/` with a leading `*.` replaced by `_wildcard.`
 
 The path to store the certificates in AWS Systems Manager Parameter Store.
 
