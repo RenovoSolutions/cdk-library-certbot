@@ -471,6 +471,7 @@ def test_provision_cert_behaves_correctly_for_efs_storage(
         assert contents == b"data"
 
 
+@mock_aws
 @patch("certbot.main.main")
 def test_provision_cert_respects_dry_run_env_var(mock_certbot_main):
     """Test function respects DRY_RUN environment variable."""

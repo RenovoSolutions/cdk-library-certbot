@@ -11,7 +11,6 @@ from functools import lru_cache
 import boto3
 import certbot.main
 from cryptography import x509
-from cryptography.hazmat.backends import default_backend
 from botocore.exceptions import ClientError
 
 
@@ -26,13 +25,14 @@ def store_in_secrets_manager(secret_name, secret_string):
 
         client.create_secret(**create_args)
     except ClientError as e:
-        if e.response["Error"]["Code"] == "ResourceExistsException":
-            update_args = {"SecretId": secret_name, "SecretString": secret_string}
+        if e.response["Error"]["Code"] != "ResourceExistsException":
+            raise
+        update_args = {"SecretId": secret_name, "SecretString": secret_string}
 
-            if "CUSTOM_KMS_KEY_ID" in os.environ:
-                update_args["KmsKeyId"] = os.environ["CUSTOM_KMS_KEY_ID"]
+        if "CUSTOM_KMS_KEY_ID" in os.environ:
+            update_args["KmsKeyId"] = os.environ["CUSTOM_KMS_KEY_ID"]
 
-            client.update_secret(**update_args)
+        client.update_secret(**update_args)
 
 
 def store_in_parameter_store(param_name, param_value):
@@ -108,6 +108,8 @@ def read_and_delete_file(path, filename, storage_method):
             )
         elif storage_method == "efs":
             copy_to_efs(path, filename)
+        else:
+            raise ValueError(f"Unsupported certificate storage: {storage_method}")
 
         os.remove(path)
         return contents
@@ -117,7 +119,7 @@ def read_and_delete_file(path, filename, storage_method):
 
 def provision_cert(email, domains, storage_method, keytype):
     """Provision a new SSL certificate with Certbot."""
-    cerbot_args = [
+    certbot_args = [
         "certonly",  # Obtain a cert but don't install it
         "-n",  # Run in non-interactive mode
         "--agree-tos",  # Agree to the terms of service,
@@ -140,9 +142,11 @@ def provision_cert(email, domains, storage_method, keytype):
     ]
     if os.getenv("DRY_RUN", "False").lower() in ["true", "1"]:
         print("WARN: Dry run was used so --dry-run was added to certbot args.")
-        cerbot_args.append("--dry-run")
+        certbot_args.append("--dry-run")
 
-    certbot.main.main(cerbot_args)
+    result = certbot.main.main(certbot_args)
+    if result:
+        raise RuntimeError("Certbot failed to issue a certificate")
 
     first_domain = domains.split(",")[0]
     path = "/tmp/config-dir/live/" + first_domain + "/"
@@ -234,8 +238,8 @@ def find_existing_cert(domains):
 
 def get_cert_info(certificate):
     """Extract basic information from a certificate."""
-    cert = x509.load_pem_x509_certificate(certificate, default_backend())
-    # could technically dig in and get all key info here, but this is the basics
+    cert = x509.load_pem_x509_certificate(certificate)
+    sans = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     cert_info = f"""Certificate info:
     Serial Number: {cert.serial_number}
     Issuer: {cert.issuer.rfc4514_string()}
@@ -243,7 +247,7 @@ def get_cert_info(certificate):
         Not Before: {cert.not_valid_before_utc}
         Not After: {cert.not_valid_after_utc}
     Subject: {cert.subject.rfc4514_string()}
-    Subject Alternative Names: {" ".join([n.value for n in cert.extensions[6].value])}
+    Subject Alternative Names: {" ".join(sans.get_values_for_type(x509.DNSName))}
 """
     return cert_info
 
@@ -295,7 +299,10 @@ def upload_cert_to_acm(cert, domains):
 
 def handler(_event, _context):
     """Lambda function handler."""
+    find_existing_cert.cache_clear()
     storage_method = os.getenv("CERTIFICATE_STORAGE", "s3").lower()
+    if storage_method not in {"s3", "secretsmanager", "ssm_secure", "efs"}:
+        raise ValueError(f"Unsupported certificate storage: {storage_method}")
 
     print("CERTIFICATE_STORAGE: " + storage_method)
     print("LETSENCRYPT_DOMAINS: " + os.environ["LETSENCRYPT_DOMAINS"])

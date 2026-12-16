@@ -13,6 +13,10 @@ A CDK Construct Library to automate the creation and renewal of Let's Encrypt ce
 - Creates a trigger to renew certificates expiring within a configurable
   number of days (30 by default)
 
+The handler reports Certbot and storage failures as failed invocations.
+It refreshes ACM lookups between invocations and rejects unsupported storage
+methods.
+
 ## API Doc
 
 See [API](API.md)
