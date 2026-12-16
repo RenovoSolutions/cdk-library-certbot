@@ -31,9 +31,6 @@ const project = new awscdk.AwsCdkConstructLibrary({
   deps: [
     '@renovosolutions/cdk-library-one-time-event@2.1.126',
   ],
-  bundledDeps: [
-    '@jest/globals@30.2.0',
-  ],
   keywords: [
     'letsencrypt',
     'certbot',
@@ -93,6 +90,7 @@ const project = new awscdk.AwsCdkConstructLibrary({
 });
 
 project.addDevDeps(
+  '@jest/globals@30.2.0',
   '@stylistic/eslint-plugin@2.13.0',
   '@types/jest@30.0.0',
   '@types/node@24.10.4',

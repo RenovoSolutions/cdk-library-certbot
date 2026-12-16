@@ -1,6 +1,11 @@
 {
   "dependencies": [
     {
+      "name": "@jest/globals",
+      "version": "30.2.0",
+      "type": "build"
+    },
+    {
       "name": "@stylistic/eslint-plugin",
       "version": "2.13.0",
       "type": "build"
@@ -99,11 +104,6 @@
       "name": "typescript",
       "version": "6.0.3",
       "type": "build"
-    },
-    {
-      "name": "@jest/globals",
-      "version": "30.2.0",
-      "type": "bundled"
     },
     {
       "name": "aws-cdk-lib",

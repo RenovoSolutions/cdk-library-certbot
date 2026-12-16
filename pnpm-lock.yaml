@@ -8,13 +8,13 @@ importers:
 
   .:
     dependencies:
-      '@jest/globals':
-        specifier: 30.2.0
-        version: 30.2.0(supports-color@8.1.1)
       '@renovosolutions/cdk-library-one-time-event':
         specifier: 2.1.126
         version: 2.1.126(aws-cdk-lib@2.267.0(constructs@10.6.0))(constructs@10.6.0)
     devDependencies:
+      '@jest/globals':
+        specifier: 30.2.0
+        version: 30.2.0(supports-color@8.1.1)
       '@stylistic/eslint-plugin':
         specifier: 2.13.0
         version: 2.13.0(eslint@9.39.5(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)

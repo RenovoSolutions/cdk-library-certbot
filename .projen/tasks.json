@@ -400,6 +400,7 @@
           "execArgs": [
             "pnpm",
             "update",
+            "@jest/globals",
             "@stylistic/eslint-plugin",
             "@types/jest",
             "@types/node",
@@ -419,7 +420,6 @@
             "ts-jest",
             "ts-node",
             "typescript",
-            "@jest/globals",
             "aws-cdk-lib",
             "constructs",
             "@renovosolutions/cdk-library-one-time-event"
