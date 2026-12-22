@@ -178,6 +178,28 @@ class CdkExampleCertsStack(cdk.Stack):
         )
 ```
 
+## ECDSA curve selection and migration
+
+New ECDSA certificates use P-384 (`secp384r1`), Certbot's default. Existing
+certificates keep the curve they were issued with, and renewals reuse it
+because ACM rejects a reimport that changes the key type.
+
+To move an existing P-256 certificate to P-384:
+
+1. Set `ellipticCurve: 'secp384r1'` and deploy. `ellipticCurve` requires
+   `keyType: 'ecdsa'`.
+2. The next run issues a new certificate with a new ACM ARN. Stored files
+   (S3, Secrets Manager, Parameter Store, or EFS) are overwritten.
+3. Find the new ARN in ACM, move consumers to it, then delete the old
+   certificate.
+4. Keep `ellipticCurve` set until the old certificate is deleted. Without it,
+   the old certificate may be renewed again.
+
+To move from RSA to ECDSA, remove `keyType: 'rsa'` **and** set
+`ellipticCurve`. This also issues a new certificate with a new ACM ARN. Changing
+only `keyType` does nothing until renewal is due. The renewal then overwrites the
+stored files with an ECDSA certificate and fails at the ACM import.
+
 ## Testing the handler in this project
 
 Install Python 3.13 and [uv](https://docs.astral.sh/uv/), then run:
