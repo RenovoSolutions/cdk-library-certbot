@@ -5,6 +5,7 @@ import datetime
 import pathlib
 from unittest.mock import ANY, patch, mock_open, MagicMock
 
+import logging
 import pytest
 import boto3
 from moto import mock_aws
@@ -748,3 +749,13 @@ def test_provision_new_curve_imports_without_arn(_mock_load_pem, mock_certbot_ma
     args = mock_certbot_main.call_args.args[0]
     assert args[args.index("--elliptic-curve") + 1] == "secp384r1"
     assert "CertificateArn" not in client.import_certificate.call_args.kwargs
+
+
+def test_sdk_request_bodies_are_not_logged_at_debug(caplog):
+    """Test secrets sent to AWS stay out of the logs when Certbot enables debug logging."""
+    caplog.set_level(logging.DEBUG)
+    with mock_aws():
+        boto3.client("ssm", region_name="us-east-1").put_parameter(
+            Name="key", Value="secret-key-material", Type="SecureString"
+        )
+    assert "secret-key-material" not in caplog.text

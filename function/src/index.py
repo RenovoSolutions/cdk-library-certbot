@@ -3,6 +3,7 @@
 # Modified from original gist https://gist.github.com/arkadiyt/5d764c32baa43fc486ca16cb8488169a
 
 import datetime
+import logging
 import os
 import shutil
 import pathlib
@@ -13,6 +14,9 @@ import boto3
 import certbot.main
 from cryptography import x509
 from botocore.exceptions import ClientError
+
+# Certbot sets the root logger to DEBUG, where the AWS SDK logs request bodies, private keys included.
+logging.getLogger("botocore").setLevel(logging.INFO)
 
 CURVES = {"EC_prime256v1": "secp256r1", "EC_secp384r1": "secp384r1"}
 
