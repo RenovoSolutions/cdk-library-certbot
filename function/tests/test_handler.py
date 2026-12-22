@@ -635,28 +635,6 @@ def test_provision_renewal_keeps_existing_p256_curve(_mock_find, mock_certbot_ma
 
 @mock_aws
 @patch("certbot.main.main")
-@patch("src.index.x509.load_pem_x509_certificate", return_value=mock_cert)
-def test_provision_new_curve_imports_without_arn(_mock_load_pem, mock_certbot_main):
-    """Test a new curve issues a new ACM certificate instead of replacing the P-256 one."""
-    mock_certbot_main.side_effect = issue_lineage("certificate")
-    os.environ["CERTIFICATE_STORAGE"] = "efs"
-    os.environ["ELLIPTIC_CURVE"] = "secp384r1"
-    pathlib.Path(os.environ["EFS_PATH"]).mkdir(parents=True, exist_ok=True)
-
-    boto3.client("sns").create_topic(Name="example-topic")
-    acm_client = boto3.client("acm")
-    acm_client.request_certificate(
-        DomainName="example.com", KeyAlgorithm="EC_prime256v1"
-    )
-
-    index.handler({}, {})
-
-    args = mock_certbot_main.call_args.args[0]
-    assert args[args.index("--elliptic-curve") + 1] == "secp384r1"
-    assert len(acm_client.list_certificates()["CertificateSummaryList"]) == 2
-
-
-@patch("certbot.main.main")
 def test_handler_rejects_elliptic_curve_with_rsa(mock_certbot_main):
     """Test ELLIPTIC_CURVE raises when KEY_TYPE is not ecdsa."""
     os.environ["KEY_TYPE"] = "rsa"
@@ -665,3 +643,100 @@ def test_handler_rejects_elliptic_curve_with_rsa(mock_certbot_main):
     with pytest.raises(ValueError, match="ELLIPTIC_CURVE requires KEY_TYPE ecdsa"):
         index.handler({}, {})
     mock_certbot_main.assert_not_called()
+
+
+@pytest.mark.parametrize("days_left, reissued", [(1, True), (365, False)])
+@patch("src.index.find_existing_cert")
+def test_should_provision_reissues_only_near_expiry(mock_find_existing_cert, days_left, reissued):
+    """Test a matching certificate is reissued only within REISSUE_DAYS of expiry."""
+    not_after = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days_left)
+    mock_find_existing_cert.return_value = {
+        "Certificate": {
+            "DomainName": "example.com",
+            "SubjectAlternativeNames": ["example.com"],
+            "NotAfter": not_after,
+        }
+    }
+    assert index.should_provision("example.com") is reissued
+
+
+@patch("certbot.main.main")
+@patch("src.index.should_provision", return_value=False)
+def test_handler_skips_certbot_when_no_reissue_needed(_mock_should_provision, mock_certbot_main):
+    """Test the handler does not run Certbot when the existing certificate is current."""
+    index.handler({}, {})
+    mock_certbot_main.assert_not_called()
+
+
+@patch("src.index.find_existing_cert", return_value={
+    "Certificate": {"CertificateArn": "arn:aws:acm:region:123456789012:certificate/existing"}
+})
+def test_upload_replaces_existing_certificate(_mock_find_existing_cert):
+    """Test an existing certificate is re-imported by ARN."""
+    cert = {"certificate": b"cert", "private_key": b"key", "certificate_chain": b"chain"}
+    with patch.object(index.boto3, "client") as client:
+        assert index.upload_cert_to_acm(cert, "example.com") is None
+    client.return_value.import_certificate.assert_called_once_with(
+        CertificateArn="arn:aws:acm:region:123456789012:certificate/existing",
+        Certificate=b"cert",
+        PrivateKey=b"key",
+        CertificateChain=b"chain",
+    )
+
+
+def test_efs_storage_requires_efs_path(monkeypatch):
+    monkeypatch.setenv("CERTIFICATE_STORAGE", "efs")
+    monkeypatch.delenv("EFS_PATH")
+    with pytest.raises(ValueError, match="EFS storage selected but EFS_PATH is not set"):
+        index.handler({}, {})
+
+
+def test_efs_storage_requires_existing_directory(monkeypatch, tmp_path):
+    monkeypatch.setenv("CERTIFICATE_STORAGE", "efs")
+    monkeypatch.setenv("EFS_PATH", str(tmp_path / "missing"))
+    with pytest.raises(ValueError, match="EFS_PATH is not a directory"):
+        index.handler({}, {})
+
+
+def mock_acm_with_key_algorithm(key_algorithm):
+    """Return an ACM client mock holding one example.com certificate on `key_algorithm`."""
+    client = MagicMock()
+    client.get_paginator.return_value.paginate.return_value = [
+        {"CertificateSummaryList": [{"CertificateArn": "arn:aws:acm:region:123456789012:certificate/ec"}]}
+    ]
+    client.describe_certificate.return_value = {
+        "Certificate": {
+            "CertificateArn": "arn:aws:acm:region:123456789012:certificate/ec",
+            "DomainName": "example.com",
+            "SubjectAlternativeNames": ["example.com"],
+            "KeyAlgorithm": key_algorithm,
+        }
+    }
+    return client
+
+
+@pytest.mark.parametrize("curve, found", [("secp256r1", True), ("secp384r1", False)])
+def test_find_existing_cert_requires_matching_curve(monkeypatch, curve, found):
+    """Test an existing certificate is only found on the requested curve."""
+    monkeypatch.setenv("ELLIPTIC_CURVE", curve)
+    index.find_existing_cert.cache_clear()
+    with patch.object(index.boto3, "client", return_value=mock_acm_with_key_algorithm("EC-prime256v1")):
+        assert (index.find_existing_cert("example.com") is not None) is found
+
+
+@patch("certbot.main.main")
+@patch("src.index.x509.load_pem_x509_certificate", return_value=mock_cert)
+def test_provision_new_curve_imports_without_arn(_mock_load_pem, mock_certbot_main, monkeypatch):
+    """Test a new curve imports a new certificate instead of replacing the P-256 one."""
+    mock_certbot_main.side_effect = issue_lineage("certificate")
+    monkeypatch.setenv("CERTIFICATE_STORAGE", "efs")
+    monkeypatch.setenv("ELLIPTIC_CURVE", "secp384r1")
+    pathlib.Path(os.environ["EFS_PATH"]).mkdir(parents=True, exist_ok=True)
+    client = mock_acm_with_key_algorithm("EC-prime256v1")
+
+    with patch.object(index.boto3, "client", return_value=client):
+        index.handler({}, {})
+
+    args = mock_certbot_main.call_args.args[0]
+    assert args[args.index("--elliptic-curve") + 1] == "secp384r1"
+    assert "CertificateArn" not in client.import_certificate.call_args.kwargs

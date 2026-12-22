@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-test = ["pytest==9.2.0", "moto==5.2.7"]
+test = ["pytest-cov==7.0.0", "pytest==9.2.0", "moto==5.2.7"]
 
 [tool.uv]
 package = false
@@ -18,3 +18,7 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "--cov=src --cov-branch --cov-report=term-missing --cov-fail-under=100"
+
+[tool.coverage.run]
+data_file = ".pytest_cache/.coverage"

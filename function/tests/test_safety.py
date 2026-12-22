@@ -103,3 +103,24 @@ def test_certificate_info_finds_sans_without_relying_on_extension_order():
     )
     info = index.get_cert_info(certificate.public_bytes(serialization.Encoding.PEM))
     assert "Subject Alternative Names: example.com www.example.com" in info
+
+
+def test_parameter_store_uses_custom_kms_key(monkeypatch):
+    monkeypatch.setenv("CUSTOM_KMS_KEY_ID", "alias/certificates")
+    client = MagicMock()
+    with patch.object(index.boto3, "client", return_value=client):
+        index.store_in_parameter_store("/example/path/cert.pem", "certificate")
+    client.put_parameter.assert_called_once_with(
+        Name="/example/path/cert.pem",
+        Value="certificate",
+        Type="SecureString",
+        Overwrite=True,
+        KeyId="alias/certificates",
+    )
+
+
+def test_binary_certificate_file_is_rejected(tmp_path):
+    cert_file = tmp_path / "cert.pem"
+    cert_file.write_bytes(b"\xff\xfe")
+    with pytest.raises(UnicodeDecodeError):
+        index.read_and_delete_file(cert_file, "cert.pem", "s3")
