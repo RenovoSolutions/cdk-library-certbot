@@ -724,6 +724,14 @@ def test_find_existing_cert_requires_matching_curve(monkeypatch, curve, found):
         assert (index.find_existing_cert("example.com") is not None) is found
 
 
+def test_find_existing_cert_ignores_spaces_in_domain_list():
+    """Test a comma and space separated domain list still finds its certificate."""
+    index.find_existing_cert.cache_clear()
+    client = mock_acm_with_key_algorithm("EC-prime256v1")
+    with patch.object(index.boto3, "client", return_value=client):
+        assert index.find_existing_cert("www.example.com, example.com") is not None
+
+
 @patch("certbot.main.main")
 @patch("src.index.x509.load_pem_x509_certificate", return_value=mock_cert)
 def test_provision_new_curve_imports_without_arn(_mock_load_pem, mock_certbot_main, monkeypatch):

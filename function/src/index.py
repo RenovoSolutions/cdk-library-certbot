@@ -222,7 +222,7 @@ def should_provision(domains):
 @lru_cache
 def find_existing_cert(domains):
     """Find an existing certificate in ACM."""
-    domains = frozenset(domains.split(","))
+    domains = frozenset(name.strip() for name in domains.split(","))
 
     client = boto3.client("acm")
     paginator = client.get_paginator("list_certificates")
