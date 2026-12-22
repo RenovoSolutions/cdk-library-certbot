@@ -93,6 +93,14 @@ export interface CertbotProps {
    */
   readonly keyType?: string;
   /**
+   * The elliptic curve for ECDSA certificates, `secp256r1` or `secp384r1`. Requires `keyType` `ecdsa`.
+   *
+   * A certificate on another curve is left alone and a new certificate with a new ACM ARN is issued.
+   *
+   * @default - keep the existing certificate's curve; Certbot's default (`secp384r1`) is used for new certificates
+   */
+  readonly ellipticCurve?: string;
+  /**
    * The SNS topic to notify when a new cert is issued. If no topic is given one will be created automatically.
    */
   readonly snsTopic?: sns.Topic;
@@ -294,6 +302,7 @@ export class Certbot extends Construct {
         KEY_TYPE: props.keyType || 'ecdsa',
         NOTIFICATION_SNS_ARN: snsTopic.topicArn,
         DRY_RUN: 'False',
+        ...(props.ellipticCurve ? { ELLIPTIC_CURVE: props.ellipticCurve } : {}),
       },
       layers,
       timeout: props.timeout || Duration.seconds(180),

@@ -14,6 +14,8 @@ import certbot.main
 from cryptography import x509
 from botocore.exceptions import ClientError
 
+CURVES = {"EC_prime256v1": "secp256r1", "EC_secp384r1": "secp384r1"}
+
 
 def store_in_secrets_manager(secret_name, secret_string):
     """Store a secret in AWS Secrets Manager."""
@@ -118,6 +120,12 @@ def read_and_delete_file(path, filename, storage_method):
     print(f"WARN: Dry run was used so {filename} was not generated.")
 
 
+def cert_curve(cert):
+    """Return the Certbot curve name of an ACM certificate, or None if it is not on a supported curve."""
+    key_algorithm = cert["Certificate"]["KeyAlgorithm"].replace("-", "_")
+    return CURVES.get(key_algorithm)
+
+
 def provision_cert(email, domains, storage_method, keytype):
     """Provision a new SSL certificate with Certbot."""
     with tempfile.TemporaryDirectory() as tmp_dir:
@@ -144,6 +152,10 @@ def provision_cert(email, domains, storage_method, keytype):
             "--preferred-chain",
             os.environ["PREFERRED_CHAIN"],
         ]
+        existing_cert = find_existing_cert(domains)
+        curve = cert_curve(existing_cert) if existing_cert else os.getenv("ELLIPTIC_CURVE")
+        if curve:
+            certbot_args += ["--elliptic-curve", curve]
         if os.getenv("DRY_RUN", "False").lower() in ["true", "1"]:
             print("WARN: Dry run was used so --dry-run was added to certbot args.")
             certbot_args.append("--dry-run")
@@ -229,11 +241,14 @@ def find_existing_cert(domains):
         },
     )
 
+    wanted_curve = os.getenv("ELLIPTIC_CURVE")
     for page in iterator:
         for cert in page["CertificateSummaryList"]:
             cert = client.describe_certificate(CertificateArn=cert["CertificateArn"])
             sans = frozenset(cert["Certificate"]["SubjectAlternativeNames"])
-            if sans.issubset(domains):
+            if sans.issubset(domains) and (
+                wanted_curve is None or wanted_curve == cert_curve(cert)
+            ):
                 return cert
 
     return None
@@ -313,6 +328,9 @@ def handler(_event, _context):
     print("KEY_TYPE: " + os.environ["KEY_TYPE"])
     print("PREFERRED_CHAIN: " + os.environ["PREFERRED_CHAIN"])
     print("DRY_RUN: " + os.environ["DRY_RUN"])
+
+    if "ELLIPTIC_CURVE" in os.environ and os.environ["KEY_TYPE"] != "ecdsa":
+        raise ValueError("ELLIPTIC_CURVE requires KEY_TYPE ecdsa")
 
     # Check for required environment variables based on storage method
     if storage_method == "s3" and "CERTIFICATE_BUCKET" not in os.environ:

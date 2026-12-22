@@ -172,6 +172,7 @@ const certbotProps: CertbotProps = { ... }
 | <code><a href="#@renovosolutions/cdk-library-certbot.CertbotProps.property.bucket">bucket</a></code> | <code>aws-cdk-lib.aws_s3.Bucket</code> | The S3 bucket to place the resulting certificates in. |
 | <code><a href="#@renovosolutions/cdk-library-certbot.CertbotProps.property.certificateStorage">certificateStorage</a></code> | <code><a href="#@renovosolutions/cdk-library-certbot.CertificateStorageType">CertificateStorageType</a></code> | The method of storage for the resulting certificates. |
 | <code><a href="#@renovosolutions/cdk-library-certbot.CertbotProps.property.efsAccessPoint">efsAccessPoint</a></code> | <code>aws-cdk-lib.aws_efs.AccessPoint</code> | The EFS access point to store the certificates. |
+| <code><a href="#@renovosolutions/cdk-library-certbot.CertbotProps.property.ellipticCurve">ellipticCurve</a></code> | <code>string</code> | The elliptic curve for ECDSA certificates, `secp256r1` or `secp384r1`. Requires `keyType` `ecdsa`. |
 | <code><a href="#@renovosolutions/cdk-library-certbot.CertbotProps.property.enableInsights">enableInsights</a></code> | <code>boolean</code> | Whether or not to enable Lambda Insights. |
 | <code><a href="#@renovosolutions/cdk-library-certbot.CertbotProps.property.enableObjectDeletion">enableObjectDeletion</a></code> | <code>boolean</code> | Whether or not to enable automatic object deletion if the provided bucket is deleted. |
 | <code><a href="#@renovosolutions/cdk-library-certbot.CertbotProps.property.functionDescription">functionDescription</a></code> | <code>string</code> | The description for the resulting Lambda function. |
@@ -276,6 +277,21 @@ public readonly efsAccessPoint: AccessPoint;
 - *Type:* aws-cdk-lib.aws_efs.AccessPoint
 
 The EFS access point to store the certificates.
+
+---
+
+##### `ellipticCurve`<sup>Optional</sup> <a name="ellipticCurve" id="@renovosolutions/cdk-library-certbot.CertbotProps.property.ellipticCurve"></a>
+
+```typescript
+public readonly ellipticCurve: string;
+```
+
+- *Type:* string
+- *Default:* keep the existing certificate's curve; Certbot's default (`secp384r1`) is used for new certificates
+
+The elliptic curve for ECDSA certificates, `secp256r1` or `secp384r1`. Requires `keyType` `ecdsa`.
+
+A certificate on another curve is left alone and a new certificate with a new ACM ARN is issued.
 
 ---
 

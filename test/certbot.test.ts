@@ -772,3 +772,15 @@ test.each([
     Environment: { Variables: { CERTIFICATE_PARAMETER_PATH: path } },
   });
 });
+
+test('passes the elliptic curve to the handler when given', () => {
+  const stack = new Stack();
+  new Certbot(stack, 'Certbot', {
+    ...wildcardProps,
+    hostedZones: [new route53.HostedZone(stack, 'Zone', { zoneName: 'example.com' })],
+    ellipticCurve: 'secp384r1',
+  });
+  Template.fromStack(stack).hasResourceProperties('AWS::Lambda::Function', {
+    Environment: { Variables: { ELLIPTIC_CURVE: 'secp384r1' } },
+  });
+});

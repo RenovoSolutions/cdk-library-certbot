@@ -44,9 +44,10 @@ def test_existing_secret_is_updated(monkeypatch, kms_key):
 @pytest.mark.parametrize("result", [1, "issuance failed"])
 def test_certbot_failure_does_not_publish_files(result):
     with patch.object(index.certbot.main, "main", return_value=result):
-        with patch.object(index, "read_and_delete_file") as read_file:
-            with pytest.raises(RuntimeError, match="Certbot failed"):
-                index.provision_cert("test@example.com", "example.com", "s3", "ecdsa")
+        with patch.object(index, "find_existing_cert", return_value=None):
+            with patch.object(index, "read_and_delete_file") as read_file:
+                with pytest.raises(RuntimeError, match="Certbot failed"):
+                    index.provision_cert("test@example.com", "example.com", "s3", "ecdsa")
     read_file.assert_not_called()
 
 

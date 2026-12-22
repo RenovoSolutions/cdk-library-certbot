@@ -543,6 +543,7 @@ def test_provision_reissues_if_san_changed(
                 "12345678-1234-1234-1234-123456789012"
             ),
             "DomainName": "example.com",
+            "KeyAlgorithm": "EC-prime256v1",
             "SubjectAlternativeNames": ["example.com"],
             "NotAfter": datetime.datetime(2030, 1, 1, tzinfo=datetime.timezone.utc),
         }
@@ -590,6 +591,8 @@ def test_provision_reissues_if_san_changed(
             "certificate",
             "--preferred-chain",
             "ISRG Root X1",
+            "--elliptic-curve",
+            "secp256r1",
         ]
     )
 
@@ -614,3 +617,51 @@ def test_provision_cert_reads_lineage_for_wildcard_primary_domain(
 
     obj = mock_s3_client.get_object(Bucket="example-cert-bucket", Key="cert.pem")
     assert obj["Body"].read() == MOCK_CERTIFICATE
+
+
+@patch("certbot.main.main")
+@patch("src.index.find_existing_cert", return_value={
+    "Certificate": {"KeyAlgorithm": "EC-prime256v1"}
+})
+def test_provision_renewal_keeps_existing_p256_curve(_mock_find, mock_certbot_main):
+    """Test renewing a P-256 certificate passes its curve to Certbot."""
+    mock_certbot_main.side_effect = issue_lineage("certificate")
+
+    index.provision_cert("email@example.com", "example.com", "efs", "ecdsa")
+
+    args = mock_certbot_main.call_args.args[0]
+    assert args[args.index("--elliptic-curve") + 1] == "secp256r1"
+
+
+@mock_aws
+@patch("certbot.main.main")
+@patch("src.index.x509.load_pem_x509_certificate", return_value=mock_cert)
+def test_provision_new_curve_imports_without_arn(_mock_load_pem, mock_certbot_main):
+    """Test a new curve issues a new ACM certificate instead of replacing the P-256 one."""
+    mock_certbot_main.side_effect = issue_lineage("certificate")
+    os.environ["CERTIFICATE_STORAGE"] = "efs"
+    os.environ["ELLIPTIC_CURVE"] = "secp384r1"
+    pathlib.Path(os.environ["EFS_PATH"]).mkdir(parents=True, exist_ok=True)
+
+    boto3.client("sns").create_topic(Name="example-topic")
+    acm_client = boto3.client("acm")
+    acm_client.request_certificate(
+        DomainName="example.com", KeyAlgorithm="EC_prime256v1"
+    )
+
+    index.handler({}, {})
+
+    args = mock_certbot_main.call_args.args[0]
+    assert args[args.index("--elliptic-curve") + 1] == "secp384r1"
+    assert len(acm_client.list_certificates()["CertificateSummaryList"]) == 2
+
+
+@patch("certbot.main.main")
+def test_handler_rejects_elliptic_curve_with_rsa(mock_certbot_main):
+    """Test ELLIPTIC_CURVE raises when KEY_TYPE is not ecdsa."""
+    os.environ["KEY_TYPE"] = "rsa"
+    os.environ["ELLIPTIC_CURVE"] = "secp384r1"
+
+    with pytest.raises(ValueError, match="ELLIPTIC_CURVE requires KEY_TYPE ecdsa"):
+        index.handler({}, {})
+    mock_certbot_main.assert_not_called()
