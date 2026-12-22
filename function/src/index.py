@@ -6,6 +6,7 @@ import datetime
 import os
 import shutil
 import pathlib
+import tempfile
 from functools import lru_cache
 
 import boto3
@@ -119,48 +120,50 @@ def read_and_delete_file(path, filename, storage_method):
 
 def provision_cert(email, domains, storage_method, keytype):
     """Provision a new SSL certificate with Certbot."""
-    certbot_args = [
-        "certonly",  # Obtain a cert but don't install it
-        "-n",  # Run in non-interactive mode
-        "--agree-tos",  # Agree to the terms of service,
-        "--email",
-        email,  # Email
-        "--dns-route53",  # Use dns challenge with route53
-        "-d",
-        domains,  # Domains to provision certs for
-        "--key-type",
-        keytype,  # Key type
-        # Override directory paths so script doesn't have to be run as root
-        "--config-dir",
-        "/tmp/config-dir/",
-        "--work-dir",
-        "/tmp/work-dir/",
-        "--logs-dir",
-        "/tmp/logs-dir/",
-        "--preferred-chain",
-        os.environ["PREFERRED_CHAIN"],
-    ]
-    if os.getenv("DRY_RUN", "False").lower() in ["true", "1"]:
-        print("WARN: Dry run was used so --dry-run was added to certbot args.")
-        certbot_args.append("--dry-run")
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        certbot_args = [
+            "certonly",  # Obtain a cert but don't install it
+            "-n",  # Run in non-interactive mode
+            "--agree-tos",  # Agree to the terms of service,
+            "--email",
+            email,  # Email
+            "--dns-route53",  # Use dns challenge with route53
+            "-d",
+            domains,  # Domains to provision certs for
+            "--key-type",
+            keytype,  # Key type
+            # Override directory paths so script doesn't have to be run as root
+            "--config-dir",
+            os.path.join(tmp_dir, "config-dir"),
+            "--work-dir",
+            os.path.join(tmp_dir, "work-dir"),
+            "--logs-dir",
+            os.path.join(tmp_dir, "logs-dir"),
+            "--cert-name",
+            "certificate",
+            "--preferred-chain",
+            os.environ["PREFERRED_CHAIN"],
+        ]
+        if os.getenv("DRY_RUN", "False").lower() in ["true", "1"]:
+            print("WARN: Dry run was used so --dry-run was added to certbot args.")
+            certbot_args.append("--dry-run")
 
-    result = certbot.main.main(certbot_args)
-    if result:
-        raise RuntimeError("Certbot failed to issue a certificate")
+        result = certbot.main.main(certbot_args)
+        if result:
+            raise RuntimeError("Certbot failed to issue a certificate")
 
-    first_domain = domains.split(",")[0]
-    path = "/tmp/config-dir/live/" + first_domain + "/"
-    return {
-        "certificate": read_and_delete_file(
-            path + "cert.pem", "cert.pem", storage_method
-        ),
-        "private_key": read_and_delete_file(
-            path + "privkey.pem", "privkey.pem", storage_method
-        ),
-        "certificate_chain": read_and_delete_file(
-            path + "chain.pem", "chain.pem", storage_method
-        ),
-    }
+        path = os.path.join(tmp_dir, "config-dir", "live", "certificate") + "/"
+        return {
+            "certificate": read_and_delete_file(
+                path + "cert.pem", "cert.pem", storage_method
+            ),
+            "private_key": read_and_delete_file(
+                path + "privkey.pem", "privkey.pem", storage_method
+            ),
+            "certificate_chain": read_and_delete_file(
+                path + "chain.pem", "chain.pem", storage_method
+            ),
+        }
 
 
 def should_provision(domains):

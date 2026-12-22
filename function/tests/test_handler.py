@@ -3,7 +3,7 @@ import os
 import sys
 import datetime
 import pathlib
-from unittest.mock import patch, mock_open, MagicMock
+from unittest.mock import ANY, patch, mock_open, MagicMock
 
 import pytest
 import boto3
@@ -148,6 +148,17 @@ def mock_file_side_effect(*args, **_kwargs):
         return mock_open(read_data="data")()
 
 
+def issue_lineage(lineage):
+    """Return a Certbot mock that writes the test files to a lineage in `--config-dir`."""
+    def issue(args):
+        lineage_dir = pathlib.Path(args[args.index("--config-dir") + 1]) / "live" / lineage
+        lineage_dir.mkdir(parents=True, exist_ok=True)
+        (lineage_dir / "cert.pem").write_bytes(MOCK_CERTIFICATE)
+        (lineage_dir / "privkey.pem").write_bytes(MOCK_PRIVATE_KEY)
+        (lineage_dir / "chain.pem").write_bytes(b"data")
+    return issue
+
+
 @pytest.fixture
 def aws_mock():
     """Mock AWS services."""
@@ -193,11 +204,13 @@ def test_provision_cert_creates_objects_correctly_for_s3_storage(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
         ]
@@ -272,11 +285,13 @@ def test_provision_cert_creates_secrets_correctly_for_secretsmanager_storage(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
         ]
@@ -348,11 +363,13 @@ def test_provision_cert_behaves_correctly_for_ssm_storage(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
         ]
@@ -407,23 +424,10 @@ def test_provision_cert_behaves_correctly_for_efs_storage(
     mock_sns_client.create_topic(Name="example-topic")
 
     os.environ["CERTIFICATE_STORAGE"] = "efs"
+    mock_certbot_main.side_effect = issue_lineage("certificate")
 
     # Create the EFS_PATH directory
     pathlib.Path(os.environ["EFS_PATH"] + "/").mkdir(parents=True, exist_ok=True)
-
-    # Use just the first domain given if there are multiple
-    domain_dir = (
-        "/tmp/config-dir/live/" + os.environ["LETSENCRYPT_DOMAINS"].split(",")[0]
-    )
-
-    # Write the test data to real files since they are copied by path
-    pathlib.Path(domain_dir).mkdir(parents=True, exist_ok=True)
-    with open(domain_dir + "/cert.pem", "wb") as file:
-        file.write(MOCK_CERTIFICATE)
-    with open(domain_dir + "/privkey.pem", "wb") as file:
-        file.write(MOCK_PRIVATE_KEY)
-    with open(domain_dir + "/chain.pem", "wb") as file:
-        file.write(b"data")
 
     # Event details dont matter, function is triggered on
     # a schedule and uses env details provided
@@ -446,11 +450,13 @@ def test_provision_cert_behaves_correctly_for_efs_storage(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
         ]
@@ -502,11 +508,13 @@ def test_provision_cert_respects_dry_run_env_var(mock_certbot_main):
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
             "--dry-run",
@@ -524,7 +532,7 @@ def test_provision_reissues_if_san_changed(
     """Test reprovisioning of SSL certificate when Subject Alternative Names (SANs) change."""
 
     # Configure mocks
-    mock_certbot_main.return_value = None
+    mock_certbot_main.side_effect = issue_lineage("certificate")
     mock_get_cert_info.return_value = "Mocked certificate info"
     mock_upload_cert_to_acm.return_value = None
 
@@ -573,12 +581,36 @@ def test_provision_reissues_if_san_changed(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
         ]
     )
+
+
+@mock_aws
+@patch("certbot.main.main")
+@patch("src.index.x509.load_pem_x509_certificate", return_value=mock_cert)
+def test_provision_cert_reads_lineage_for_wildcard_primary_domain(
+    _mock_load_pem, mock_certbot_main
+):
+    """Test a wildcard primary domain reads the `certificate` lineage Certbot writes."""
+    mock_certbot_main.side_effect = issue_lineage("certificate")
+
+    mock_s3_client = boto3.client("s3")
+    mock_s3_client.create_bucket(Bucket="example-cert-bucket")
+
+    mock_sns_client = boto3.client("sns")
+    mock_sns_client.create_topic(Name="example-topic")
+
+    os.environ["LETSENCRYPT_DOMAINS"] = "*.example.com,example.com"
+    index.handler({}, {})
+
+    obj = mock_s3_client.get_object(Bucket="example-cert-bucket", Key="cert.pem")
+    assert obj["Body"].read() == MOCK_CERTIFICATE
