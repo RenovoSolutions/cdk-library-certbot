@@ -3,8 +3,9 @@ import os
 import sys
 import datetime
 import pathlib
-from unittest.mock import patch, mock_open, MagicMock
+from unittest.mock import ANY, patch, mock_open, MagicMock
 
+import logging
 import pytest
 import boto3
 from moto import mock_aws
@@ -148,6 +149,17 @@ def mock_file_side_effect(*args, **_kwargs):
         return mock_open(read_data="data")()
 
 
+def issue_lineage(lineage):
+    """Return a Certbot mock that writes the test files to a lineage in `--config-dir`."""
+    def issue(args):
+        lineage_dir = pathlib.Path(args[args.index("--config-dir") + 1]) / "live" / lineage
+        lineage_dir.mkdir(parents=True, exist_ok=True)
+        (lineage_dir / "cert.pem").write_bytes(MOCK_CERTIFICATE)
+        (lineage_dir / "privkey.pem").write_bytes(MOCK_PRIVATE_KEY)
+        (lineage_dir / "chain.pem").write_bytes(b"data")
+    return issue
+
+
 @pytest.fixture
 def aws_mock():
     """Mock AWS services."""
@@ -193,11 +205,13 @@ def test_provision_cert_creates_objects_correctly_for_s3_storage(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
         ]
@@ -272,11 +286,13 @@ def test_provision_cert_creates_secrets_correctly_for_secretsmanager_storage(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
         ]
@@ -348,11 +364,13 @@ def test_provision_cert_behaves_correctly_for_ssm_storage(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
         ]
@@ -407,23 +425,10 @@ def test_provision_cert_behaves_correctly_for_efs_storage(
     mock_sns_client.create_topic(Name="example-topic")
 
     os.environ["CERTIFICATE_STORAGE"] = "efs"
+    mock_certbot_main.side_effect = issue_lineage("certificate")
 
     # Create the EFS_PATH directory
     pathlib.Path(os.environ["EFS_PATH"] + "/").mkdir(parents=True, exist_ok=True)
-
-    # Use just the first domain given if there are multiple
-    domain_dir = (
-        "/tmp/config-dir/live/" + os.environ["LETSENCRYPT_DOMAINS"].split(",")[0]
-    )
-
-    # Write the test data to real files since they are copied by path
-    pathlib.Path(domain_dir).mkdir(parents=True, exist_ok=True)
-    with open(domain_dir + "/cert.pem", "wb") as file:
-        file.write(MOCK_CERTIFICATE)
-    with open(domain_dir + "/privkey.pem", "wb") as file:
-        file.write(MOCK_PRIVATE_KEY)
-    with open(domain_dir + "/chain.pem", "wb") as file:
-        file.write(b"data")
 
     # Event details dont matter, function is triggered on
     # a schedule and uses env details provided
@@ -446,11 +451,13 @@ def test_provision_cert_behaves_correctly_for_efs_storage(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
         ]
@@ -471,6 +478,7 @@ def test_provision_cert_behaves_correctly_for_efs_storage(
         assert contents == b"data"
 
 
+@mock_aws
 @patch("certbot.main.main")
 def test_provision_cert_respects_dry_run_env_var(mock_certbot_main):
     """Test function respects DRY_RUN environment variable."""
@@ -501,11 +509,13 @@ def test_provision_cert_respects_dry_run_env_var(mock_certbot_main):
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
             "--dry-run",
@@ -523,7 +533,7 @@ def test_provision_reissues_if_san_changed(
     """Test reprovisioning of SSL certificate when Subject Alternative Names (SANs) change."""
 
     # Configure mocks
-    mock_certbot_main.return_value = None
+    mock_certbot_main.side_effect = issue_lineage("certificate")
     mock_get_cert_info.return_value = "Mocked certificate info"
     mock_upload_cert_to_acm.return_value = None
 
@@ -534,6 +544,7 @@ def test_provision_reissues_if_san_changed(
                 "12345678-1234-1234-1234-123456789012"
             ),
             "DomainName": "example.com",
+            "KeyAlgorithm": "EC-prime256v1",
             "SubjectAlternativeNames": ["example.com"],
             "NotAfter": datetime.datetime(2030, 1, 1, tzinfo=datetime.timezone.utc),
         }
@@ -572,12 +583,179 @@ def test_provision_reissues_if_san_changed(
             "--key-type",
             "ecdsa",
             "--config-dir",
-            "/tmp/config-dir/",
+            ANY,
             "--work-dir",
-            "/tmp/work-dir/",
+            ANY,
             "--logs-dir",
-            "/tmp/logs-dir/",
+            ANY,
+            "--cert-name",
+            "certificate",
             "--preferred-chain",
             "ISRG Root X1",
+            "--elliptic-curve",
+            "secp256r1",
         ]
     )
+
+
+@mock_aws
+@patch("certbot.main.main")
+@patch("src.index.x509.load_pem_x509_certificate", return_value=mock_cert)
+def test_provision_cert_reads_lineage_for_wildcard_primary_domain(
+    _mock_load_pem, mock_certbot_main
+):
+    """Test a wildcard primary domain reads the `certificate` lineage Certbot writes."""
+    mock_certbot_main.side_effect = issue_lineage("certificate")
+
+    mock_s3_client = boto3.client("s3")
+    mock_s3_client.create_bucket(Bucket="example-cert-bucket")
+
+    mock_sns_client = boto3.client("sns")
+    mock_sns_client.create_topic(Name="example-topic")
+
+    os.environ["LETSENCRYPT_DOMAINS"] = "*.example.com,example.com"
+    index.handler({}, {})
+
+    obj = mock_s3_client.get_object(Bucket="example-cert-bucket", Key="cert.pem")
+    assert obj["Body"].read() == MOCK_CERTIFICATE
+
+
+@patch("certbot.main.main")
+@patch("src.index.find_existing_cert", return_value={
+    "Certificate": {"KeyAlgorithm": "EC-prime256v1"}
+})
+def test_provision_renewal_keeps_existing_p256_curve(_mock_find, mock_certbot_main):
+    """Test renewing a P-256 certificate passes its curve to Certbot."""
+    mock_certbot_main.side_effect = issue_lineage("certificate")
+
+    index.provision_cert("email@example.com", "example.com", "efs", "ecdsa")
+
+    args = mock_certbot_main.call_args.args[0]
+    assert args[args.index("--elliptic-curve") + 1] == "secp256r1"
+
+
+@mock_aws
+@patch("certbot.main.main")
+def test_handler_rejects_elliptic_curve_with_rsa(mock_certbot_main):
+    """Test ELLIPTIC_CURVE raises when KEY_TYPE is not ecdsa."""
+    os.environ["KEY_TYPE"] = "rsa"
+    os.environ["ELLIPTIC_CURVE"] = "secp384r1"
+
+    with pytest.raises(ValueError, match="ELLIPTIC_CURVE requires KEY_TYPE ecdsa"):
+        index.handler({}, {})
+    mock_certbot_main.assert_not_called()
+
+
+@pytest.mark.parametrize("days_left, reissued", [(1, True), (365, False)])
+@patch("src.index.find_existing_cert")
+def test_should_provision_reissues_only_near_expiry(mock_find_existing_cert, days_left, reissued):
+    """Test a matching certificate is reissued only within REISSUE_DAYS of expiry."""
+    not_after = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days_left)
+    mock_find_existing_cert.return_value = {
+        "Certificate": {
+            "DomainName": "example.com",
+            "SubjectAlternativeNames": ["example.com"],
+            "NotAfter": not_after,
+        }
+    }
+    assert index.should_provision("example.com") is reissued
+
+
+@patch("certbot.main.main")
+@patch("src.index.should_provision", return_value=False)
+def test_handler_skips_certbot_when_no_reissue_needed(_mock_should_provision, mock_certbot_main):
+    """Test the handler does not run Certbot when the existing certificate is current."""
+    index.handler({}, {})
+    mock_certbot_main.assert_not_called()
+
+
+@patch("src.index.find_existing_cert", return_value={
+    "Certificate": {"CertificateArn": "arn:aws:acm:region:123456789012:certificate/existing"}
+})
+def test_upload_replaces_existing_certificate(_mock_find_existing_cert):
+    """Test an existing certificate is re-imported by ARN."""
+    cert = {"certificate": b"cert", "private_key": b"key", "certificate_chain": b"chain"}
+    with patch.object(index.boto3, "client") as client:
+        assert index.upload_cert_to_acm(cert, "example.com") is None
+    client.return_value.import_certificate.assert_called_once_with(
+        CertificateArn="arn:aws:acm:region:123456789012:certificate/existing",
+        Certificate=b"cert",
+        PrivateKey=b"key",
+        CertificateChain=b"chain",
+    )
+
+
+def test_efs_storage_requires_efs_path(monkeypatch):
+    monkeypatch.setenv("CERTIFICATE_STORAGE", "efs")
+    monkeypatch.delenv("EFS_PATH")
+    with pytest.raises(ValueError, match="EFS storage selected but EFS_PATH is not set"):
+        index.handler({}, {})
+
+
+def test_efs_storage_requires_existing_directory(monkeypatch, tmp_path):
+    monkeypatch.setenv("CERTIFICATE_STORAGE", "efs")
+    monkeypatch.setenv("EFS_PATH", str(tmp_path / "missing"))
+    with pytest.raises(ValueError, match="EFS_PATH is not a directory"):
+        index.handler({}, {})
+
+
+def mock_acm_with_key_algorithm(key_algorithm):
+    """Return an ACM client mock holding one example.com certificate on `key_algorithm`."""
+    client = MagicMock()
+    client.get_paginator.return_value.paginate.return_value = [
+        {"CertificateSummaryList": [{"CertificateArn": "arn:aws:acm:region:123456789012:certificate/ec"}]}
+    ]
+    client.describe_certificate.return_value = {
+        "Certificate": {
+            "CertificateArn": "arn:aws:acm:region:123456789012:certificate/ec",
+            "DomainName": "example.com",
+            "SubjectAlternativeNames": ["example.com"],
+            "KeyAlgorithm": key_algorithm,
+        }
+    }
+    return client
+
+
+@pytest.mark.parametrize("curve, found", [("secp256r1", True), ("secp384r1", False)])
+def test_find_existing_cert_requires_matching_curve(monkeypatch, curve, found):
+    """Test an existing certificate is only found on the requested curve."""
+    monkeypatch.setenv("ELLIPTIC_CURVE", curve)
+    index.find_existing_cert.cache_clear()
+    with patch.object(index.boto3, "client", return_value=mock_acm_with_key_algorithm("EC-prime256v1")):
+        assert (index.find_existing_cert("example.com") is not None) is found
+
+
+def test_find_existing_cert_ignores_spaces_in_domain_list():
+    """Test a comma and space separated domain list still finds its certificate."""
+    index.find_existing_cert.cache_clear()
+    client = mock_acm_with_key_algorithm("EC-prime256v1")
+    with patch.object(index.boto3, "client", return_value=client):
+        assert index.find_existing_cert("www.example.com, example.com") is not None
+
+
+@patch("certbot.main.main")
+@patch("src.index.x509.load_pem_x509_certificate", return_value=mock_cert)
+def test_provision_new_curve_imports_without_arn(_mock_load_pem, mock_certbot_main, monkeypatch):
+    """Test a new curve imports a new certificate instead of replacing the P-256 one."""
+    mock_certbot_main.side_effect = issue_lineage("certificate")
+    monkeypatch.setenv("CERTIFICATE_STORAGE", "efs")
+    monkeypatch.setenv("ELLIPTIC_CURVE", "secp384r1")
+    pathlib.Path(os.environ["EFS_PATH"]).mkdir(parents=True, exist_ok=True)
+    client = mock_acm_with_key_algorithm("EC-prime256v1")
+
+    with patch.object(index.boto3, "client", return_value=client):
+        index.handler({}, {})
+
+    args = mock_certbot_main.call_args.args[0]
+    assert args[args.index("--elliptic-curve") + 1] == "secp384r1"
+    assert "CertificateArn" not in client.import_certificate.call_args.kwargs
+
+
+def test_sdk_request_bodies_are_not_logged_at_debug(caplog):
+    """Test secrets sent to AWS stay out of the logs when Certbot enables debug logging."""
+    caplog.set_level(logging.DEBUG)
+    with mock_aws():
+        boto3.client("ssm", region_name="us-east-1").put_parameter(
+            Name="key", Value="secret-key-material", Type="SecureString"
+        )
+    assert "secret-key-material" not in caplog.text

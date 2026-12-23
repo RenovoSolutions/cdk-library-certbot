@@ -1,6 +1,6 @@
-import * as path from 'path';
+import { join } from 'path';
 
-import * as oneTimeEvents from '@renovosolutions/cdk-library-one-time-event';
+import { OnDeploy } from '@renovosolutions/cdk-library-one-time-event';
 import {
   aws_ec2 as ec2,
   aws_efs as efs,
@@ -92,6 +92,14 @@ export interface CertbotProps {
    */
   readonly keyType?: string;
   /**
+   * The elliptic curve for ECDSA certificates, `secp256r1` or `secp384r1`. Requires `keyType` `ecdsa`.
+   *
+   * A certificate on another curve is left alone and a new certificate with a new ACM ARN is issued.
+   *
+   * @default - keep the existing certificate's curve; Certbot's default (`secp384r1`) is used for new certificates
+   */
+  readonly ellipticCurve?: string;
+  /**
    * The SNS topic to notify when a new cert is issued. If no topic is given one will be created automatically.
    */
   readonly snsTopic?: sns.Topic;
@@ -172,13 +180,13 @@ export interface CertbotProps {
   /**
    * The path to store the certificates in AWS Secrets Manager
    *
-   * @default `/certbot/certificates/${letsencryptDomains.split(',')[0]}/`
+   * @default `/certbot/certificates/<first non-empty domain>/` with a leading `*.` replaced by `_wildcard.`
    */
   readonly secretsManagerPath?: string;
   /**
    * The path to store the certificates in AWS Systems Manager Parameter Store
    *
-   * @default `/certbot/certificates/${letsencryptDomains.split(',')[0]}/`
+   * @default `/certbot/certificates/<first non-empty domain>/` with a leading `*.` replaced by `_wildcard.`
    */
   readonly ssmSecurePath?: string;
   /**
@@ -252,28 +260,30 @@ export class Certbot extends Construct {
       hostedZones,
     });
 
-    const functionDir = path.join(__dirname, '../function/src');
+    const functionDir = join(__dirname, '../function');
 
-    // Determine the platform for pip based on the Lambda architecture
+    // Select binary wheels compatible with the Lambda architecture
     const architecture = props.architecture || lambda.Architecture.X86_64;
-    const pipPlatform = architecture === lambda.Architecture.ARM_64
-      ? 'manylinux2014_aarch64'
-      : 'manylinux2014_x86_64';
+    const pythonPlatform = architecture === lambda.Architecture.ARM_64
+      ? 'aarch64-manylinux2014'
+      : 'x86_64-manylinux2014';
 
     const bundlingCmds = [
       'mkdir -p /asset-output',
-      `pip install -r /asset-input/requirements.txt -t /asset-output --platform ${pipPlatform} --implementation cp --python-version 3.13 --only-binary=:all: --upgrade`,
-      'cp index.py /asset-output/index.py',
+      'uv --no-cache export --locked --no-default-groups --no-emit-project --output-file /tmp/requirements.txt',
+      `uv --no-cache pip install --link-mode copy --require-hashes --no-deps --requirements /tmp/requirements.txt --target /asset-output --python-platform ${pythonPlatform} --python-version 3.14 --only-binary :all:`,
+      'cp src/index.py /asset-output/index.py',
     ];
 
     // Create the Lambda function
     this.handler = new lambda.Function(this, 'handler', {
-      runtime: lambda.Runtime.PYTHON_3_13,
+      runtime: lambda.Runtime.PYTHON_3_14,
       role,
       architecture,
       code: lambda.Code.fromAsset(functionDir, {
+        exclude: ['.venv', 'tests', '**/__pycache__', '.pytest_cache'],
         bundling: {
-          image: lambda.Runtime.PYTHON_3_13.bundlingImage,
+          image: lambda.Runtime.PYTHON_3_14.bundlingImage,
           command: [
             'bash', '-c', bundlingCmds.join(' && '),
           ],
@@ -291,6 +301,7 @@ export class Certbot extends Construct {
         KEY_TYPE: props.keyType || 'ecdsa',
         NOTIFICATION_SNS_ARN: snsTopic.topicArn,
         DRY_RUN: 'False',
+        ...(props.ellipticCurve ? { ELLIPTIC_CURVE: props.ellipticCurve } : {}),
       },
       layers,
       timeout: props.timeout || Duration.seconds(180),
@@ -327,28 +338,30 @@ export class Certbot extends Construct {
       this.handler.addEnvironment('CERTIFICATE_STORAGE', 's3');
     }
 
+    const primary = props.letsencryptDomains.split(',').map((name) => name.trim()).find((name) => name !== '') ?? '';
+    const defaultPath = `/certbot/certificates/${primary.replace(/^\*\./, '_wildcard.')}/`;
     if (props.certificateStorage == CertificateStorageType.SECRETS_MANAGER) {
       this.handler.addEnvironment('CERTIFICATE_STORAGE', 'secretsmanager');
-      this.handler.addEnvironment('CERTIFICATE_SECRET_PATH', props.secretsManagerPath || `/certbot/certificates/${props.letsencryptDomains.split(',')[0]}/`);
+      this.handler.addEnvironment('CERTIFICATE_SECRET_PATH', props.secretsManagerPath || defaultPath);
       if (props.kmsKeyAlias) {
         this.handler.addEnvironment('CUSTOM_KMS_KEY_ID', props.kmsKeyAlias);
       }
       configureSecretsManagerStorage(this, {
         role,
-        secretsManagerPath: props.secretsManagerPath || `/certbot/certificates/${props.letsencryptDomains.split(',')[0]}/`,
+        secretsManagerPath: props.secretsManagerPath || defaultPath,
         kmsKeyAlias: props.kmsKeyAlias,
       });
     };
 
     if (props.certificateStorage == CertificateStorageType.SSM_SECURE) {
       this.handler.addEnvironment('CERTIFICATE_STORAGE', 'ssm_secure');
-      this.handler.addEnvironment('CERTIFICATE_PARAMETER_PATH', props.ssmSecurePath || `/certbot/certificates/${props.letsencryptDomains.split(',')[0]}/`);
+      this.handler.addEnvironment('CERTIFICATE_PARAMETER_PATH', props.ssmSecurePath || defaultPath);
       if (props.kmsKeyAlias) {
         this.handler.addEnvironment('CUSTOM_KMS_KEY_ID', props.kmsKeyAlias);
       }
       configureSSMStorage(this, {
         role,
-        parameterStorePath: props.ssmSecurePath || `/certbot/certificates/${props.letsencryptDomains.split(',')[0]}/`,
+        parameterStorePath: props.ssmSecurePath || defaultPath,
         kmsKeyAlias: props.kmsKeyAlias,
       });
     }
@@ -379,7 +392,7 @@ export class Certbot extends Construct {
 
     if (runOnDeploy) {
       new events.Rule(this, 'triggerImmediate', {
-        schedule: new oneTimeEvents.OnDeploy(this, 'schedule', {
+        schedule: new OnDeploy(this, 'schedule', {
           offsetMinutes: props.runOnDeployWaitMinutes || 10,
         }).schedule,
         targets: [new targets.LambdaFunction(this.handler)],

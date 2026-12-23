@@ -6,10 +6,16 @@ A CDK Construct Library to automate the creation and renewal of Let's Encrypt ce
 
 ## Features
 
-- Creates a lambda function that utilizes Certbot to request a certificate from Let's Encrypt
+- Creates a Lambda function that uses Certbot to request a certificate from
+  Let's Encrypt
 - Uploads the resulting certificate data to S3 for later retrieval
 - Imports the certificate to AWS Certificate Manager for tracking expiration
-- Creates a trigger to re-run and re-new if the cert will expire in the next 30 days (customizable)
+- Creates a trigger to renew certificates expiring within a configurable
+  number of days (30 by default)
+
+The handler reports Certbot and storage failures as failed invocations.
+It refreshes ACM lookups between invocations and rejects unsupported storage
+methods.
 
 ## API Doc
 
@@ -17,11 +23,15 @@ See [API](API.md)
 
 ## References
 
-Original [gist](# Modified from original gist https://gist.github.com/arkadiyt/5d764c32baa43fc486ca16cb8488169a) that was modified for the Lambda code
+The Lambda code was adapted from this
+[original gist](https://gist.github.com/arkadiyt/5d764c32baa43fc486ca16cb8488169a).
 
 ## Examples
 
-This construct utilizes a Route 53 hosted zone lookup so it will require that your stack has [environment variables set for account and region](See https://docs.aws.amazon.com/cdk/latest/guide/environments.html for more details.).
+This construct uses a Route 53 hosted zone lookup, so your stack must have
+[an account and region configured][cdk-environments].
+
+[cdk-environments]: https://docs.aws.amazon.com/cdk/latest/guide/environments.html
 
 ## Typescript
 
@@ -168,11 +178,48 @@ class CdkExampleCertsStack(cdk.Stack):
         )
 ```
 
+## ECDSA curve selection and migration
+
+New ECDSA certificates use P-384 (`secp384r1`), Certbot's default. Existing
+certificates keep the curve they were issued with, and renewals reuse it
+because ACM rejects a reimport that changes the key type.
+
+To move an existing P-256 certificate to P-384:
+
+1. Set `ellipticCurve: 'secp384r1'` and deploy. `ellipticCurve` requires
+   `keyType: 'ecdsa'`.
+2. The next run issues a new certificate with a new ACM ARN. Stored files
+   (S3, Secrets Manager, Parameter Store, or EFS) are overwritten.
+3. Find the new ARN in ACM, move consumers to it, then delete the old
+   certificate.
+4. Keep `ellipticCurve` set until the old certificate is deleted. Without it,
+   the old certificate may be renewed again.
+
+To move from RSA to ECDSA, remove `keyType: 'rsa'` **and** set
+`ellipticCurve`. This also issues a new certificate with a new ACM ARN. Changing
+only `keyType` does nothing until renewal is due. The renewal then overwrites the
+stored files with an ECDSA certificate and fails at the ACM import.
+
 ## Testing the handler in this project
 
-- Set up a python virtual env with `python3.10 -m venv .venv`
-- Use the virtual env with `source .venv/bin/activate`
-- Install dependencies with `pip install -r function/tests/requirements.txt`
-- Run `pytest -v`
+Install Python 3.14 and [uv](https://docs.astral.sh/uv/), then run:
 
-The testing using `moto` to mock AWS services and verify the function does what is expected for each given storage type.
+```sh
+uv run --directory function --frozen --group test pytest -v
+```
+
+The Python project in `function/pyproject.toml` declares runtime dependencies
+and a `test` dependency group. Commit `function/uv.lock` when updating them.
+Lambda bundling uses a pinned uv Docker image and installs only locked runtime
+dependencies as binary wheels for the selected Lambda architecture.
+
+Use pnpm 12 for the CDK library:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+`pnpm build` includes the Lambda tests. Docker is required for Lambda bundling.
+
+The tests use `moto` to mock AWS services and verify each storage type.
