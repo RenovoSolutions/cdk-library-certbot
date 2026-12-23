@@ -347,6 +347,9 @@
     "test:lambda": {
       "name": "test:lambda",
       "description": "Run the Lambda tests with locked Python dependencies",
+      "env": {
+        "UV_PROJECT_ENVIRONMENT": "../.venv"
+      },
       "steps": [
         {
           "exec": "uv lock --directory function --check && uv run --directory function --locked --group test pytest"

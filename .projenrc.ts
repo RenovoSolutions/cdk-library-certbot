@@ -104,7 +104,7 @@ project.addDevDeps(
   'jest-junit@17.0.0',
   'jsii-diff@1.143.0',
   'jsii-docgen@10.13.8',
-  'jsii-pacmak@1.122.0',
+  'jsii-pacmak@1.143.0',
   'ts-jest@29.4.15',
   'ts-node@10.9.2',
 );
@@ -148,6 +148,9 @@ project.npmignore?.addPatterns('/function/tests/', '/.pylintrc', '/pnpm-workspac
 const lambdaTestTask = project.addTask('test:lambda', {
   description: 'Run the Lambda tests with locked Python dependencies',
   exec: 'uv lock --directory function --check && uv run --directory function --locked --group test pytest',
+  // Keep the venv out of function/, which is mounted into the bundling container
+  // where uv warns that the host interpreter is missing.
+  env: { UV_PROJECT_ENVIRONMENT: '../.venv' },
 });
 project.testTask.spawn(lambdaTestTask);
 
