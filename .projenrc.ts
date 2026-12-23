@@ -56,7 +56,7 @@ const project = new awscdk.AwsCdkConstructLibrary({
   },
   stale: false,
   releaseWorkflowSetupSteps: [
-    { uses: 'actions/setup-python@v6', with: { 'python-version': '3.13' } },
+    { uses: 'actions/setup-python@v6', with: { 'python-version': '3.14' } },
     { uses: 'astral-sh/setup-uv@v10.4.2', with: { version: '0.10.7' } },
   ],
   releaseToNpm: true,

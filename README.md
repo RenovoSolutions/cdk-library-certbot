@@ -202,7 +202,7 @@ stored files with an ECDSA certificate and fails at the ACM import.
 
 ## Testing the handler in this project
 
-Install Python 3.13 and [uv](https://docs.astral.sh/uv/), then run:
+Install Python 3.14 and [uv](https://docs.astral.sh/uv/), then run:
 
 ```sh
 uv run --directory function --frozen --group test pytest -v

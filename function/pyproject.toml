@@ -1,16 +1,16 @@
 [project]
 name = "certbot-renewal-lambda"
 version = "0.0.0"
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.14,<3.15"
 dependencies = [
-    "boto3==1.45.1",
-    "certbot==5.12.0",
-    "certbot-dns-route53==5.12.0",
+    "boto3==1.45.7",
+    "certbot==5.12.1",
+    "certbot-dns-route53==5.12.1",
     "cryptography==51.0.1",
 ]
 
 [dependency-groups]
-test = ["pytest-cov==7.0.0", "pytest==9.2.0", "moto==5.2.7"]
+test = ["pytest-cov==7.1.0", "pytest==9.2.0", "moto==5.2.7"]
 
 [tool.uv]
 package = false

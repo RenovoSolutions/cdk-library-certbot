@@ -12,7 +12,6 @@ import {
   aws_route53 as r53,
   aws_sns as sns,
   aws_sns_subscriptions as subscriptions,
-  DockerImage,
   Duration,
   RemovalPolicy,
   Stack,
@@ -272,19 +271,19 @@ export class Certbot extends Construct {
     const bundlingCmds = [
       'mkdir -p /asset-output',
       'uv --no-cache export --locked --no-default-groups --no-emit-project --output-file /tmp/requirements.txt',
-      `uv --no-cache pip install --link-mode copy --require-hashes --no-deps --requirements /tmp/requirements.txt --target /asset-output --python-platform ${pythonPlatform} --python-version 3.13 --only-binary :all:`,
+      `uv --no-cache pip install --link-mode copy --require-hashes --no-deps --requirements /tmp/requirements.txt --target /asset-output --python-platform ${pythonPlatform} --python-version 3.14 --only-binary :all:`,
       'cp src/index.py /asset-output/index.py',
     ];
 
     // Create the Lambda function
     this.handler = new lambda.Function(this, 'handler', {
-      runtime: lambda.Runtime.PYTHON_3_13,
+      runtime: lambda.Runtime.PYTHON_3_14,
       role,
       architecture,
       code: lambda.Code.fromAsset(functionDir, {
         exclude: ['.venv', 'tests', '**/__pycache__', '.pytest_cache'],
         bundling: {
-          image: DockerImage.fromRegistry('ghcr.io/astral-sh/uv:0.10.7-python3.13-trixie-slim@sha256:645c625876d01c77393338e2bccf4342ee2447680b3069f37004231fb97e2a62'),
+          image: lambda.Runtime.PYTHON_3_14.bundlingImage,
           command: [
             'bash', '-c', bundlingCmds.join(' && '),
           ],
