@@ -1,15 +1,15 @@
 import { awscdk, javascript } from 'projen';
 
-const constructsVersion = '10.6.0';
+const constructsVersion = '10.8.1';
 const project = new awscdk.AwsCdkConstructLibrary({
   author: 'Renovo Solutions',
   authorAddress: 'webmaster+cdk@renovo1.com',
   projenrcTs: true,
   packageManager: javascript.NodePackageManager.PNPM,
-  cdkVersion: '2.267.0',
-  cdkCliVersion: '2.1129.0',
+  cdkVersion: '2.279.0',
+  cdkCliVersion: '2.1151.0',
   constructsVersion,
-  projenVersion: '0.104.4',
+  projenVersion: '0.105.43',
   jsiiVersion: '6.0.27',
   typescriptVersion: '6.0.3',
   addPackageManagerToDevEngines: false,
@@ -93,14 +93,14 @@ project.addDevDeps(
   '@jest/globals@30.2.0',
   '@stylistic/eslint-plugin@2.13.0',
   '@types/jest@30.0.0',
-  '@types/node@24.10.4',
+  '@types/node@26.6.11',
   '@typescript-eslint/eslint-plugin@8.76.0',
   '@typescript-eslint/parser@8.76.0',
   'commit-and-tag-version@13.6.0',
   'eslint@9.39.5',
-  'eslint-import-resolver-typescript@4.4.4',
+  'eslint-import-resolver-typescript@4.4.5',
   'eslint-plugin-import@2.32.0',
-  'jest@30.2.0',
+  'jest@30.5.0',
   'jest-junit@17.0.0',
   'jsii-diff@1.143.0',
   'jsii-docgen@10.13.8',
